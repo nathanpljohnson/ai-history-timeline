@@ -5,33 +5,34 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="The history of AI as technology history: lanes, eras, lineage, context and coverage, generated from an Obsidian research vault.">
     <title>AI History Timeline</title>
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23211d18'/%3E%3Cpath d='M10 34h44' stroke='%23e8d8b8' stroke-width='4'/%3E%3Ccircle cx='18' cy='34' r='6' fill='%23b6533f'/%3E%3Ccircle cx='33' cy='34' r='6' fill='%232f7f8f'/%3E%3Ccircle cx='48' cy='34' r='6' fill='%23bc8a2d'/%3E%3C/svg%3E">
-    <link rel="stylesheet" href="styles.css?v=atlas-22">
+    <link rel="icon" href="assets/timeline.svg">
+    <link rel="stylesheet" href="theme.css?v=2">
+    <link rel="stylesheet" href="styles.css?v=2">
   </head>
   <body data-mode="explore">
     <a class="skip-link" href="#viewport">Skip to timeline</a>
 
     <header class="masthead">
       <div class="mast-title">
-        <h1>AI, Told as Technology History</h1>
+        <h1>AI History Timeline</h1>
         <span id="mastCount" class="mast-count"></span>
       </div>
-      <nav id="modeTabs" class="mode-tabs" role="tablist" aria-label="Mode">
-        <button type="button" role="tab" data-mode="explore" aria-selected="true">Explore</button>
-        <button type="button" role="tab" data-mode="read" aria-selected="false">Read</button>
-        <button type="button" role="tab" data-mode="analyze" aria-selected="false">Analyze</button>
+      <nav id="modeTabs" class="mode-tabs" aria-label="Timeline views">
+        <button type="button" data-mode="explore" aria-pressed="true">Explore</button>
+        <button type="button" data-mode="read" aria-pressed="false">Read</button>
+        <button type="button" data-mode="analyze" aria-pressed="false">Analyze</button>
         <a class="mode-link" href="practice.html">Practice</a>
       </nav>
       <div class="mast-tools">
         <label class="search">
           <span class="sr-only">Search events</span>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5 14 14"/></svg>
-          <input id="search" type="search" placeholder="Search" autocomplete="off">
-          <kbd>/</kbd>
+          <span class="control-icon search-icon" aria-hidden="true"></span>
+          <input id="search" type="search" placeholder="Search events" autocomplete="off">
+          <kbd aria-hidden="true">/</kbd>
         </label>
-        <button id="filtersBtn" class="tool-btn" type="button" aria-controls="filtersPop" aria-expanded="false">Filters <b></b></button>
+        <button id="filtersBtn" class="tool-btn" type="button" aria-controls="filtersPop" aria-expanded="false"><span class="control-icon filters-icon" aria-hidden="true"></span>Filters <b></b></button>
         <button id="menuBtn" class="tool-btn icon" type="button" aria-controls="menuPop" aria-expanded="false" aria-label="View settings and references">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/></svg>
+          <span class="control-icon more-icon" aria-hidden="true"></span>
         </button>
       </div>
 
@@ -56,7 +57,7 @@
         <label id="weekField" class="pop-field"><span class="pop-label">Course week</span><select id="weekSelect"></select></label>
         <label class="pop-check"><input id="landmarksOnly" type="checkbox"> Landmarks only</label>
         <label class="pop-check"><input id="newOnly" type="checkbox"> New since last sync</label>
-        <button id="resetFilters" class="pop-reset" type="button">Reset everything</button>
+        <button id="resetFilters" class="pop-reset" type="button">Reset filters</button>
       </div>
 
       <div id="menuPop" class="popover menu-pop" hidden>
@@ -118,6 +119,7 @@
             </div>
           </div>
           <div class="chart-body">
+            <p id="timelineStatus" class="timeline-status" role="status">Loading timeline…</p>
             <div id="viewport" class="viewport" tabindex="0" aria-label="Scrollable, zoomable timeline">
               <div id="head" class="head">
                 <div id="eraLabels" class="era-labels"></div>
@@ -134,19 +136,19 @@
               </div>
             </div>
             <div id="gutter" class="gutter"><div id="gutterHead" class="gutter-head"></div><div id="gutterInner" class="gutter-inner"></div></div>
+            <section id="listView" class="list-view" hidden aria-label="List view"></section>
           </div>
           <div id="overview" class="overview" aria-label="Overview: drag to move">
             <div id="overviewEras" class="ov-eras"></div>
             <div id="overviewRug" class="ov-rug"></div>
             <div id="overviewWindow" class="ov-window"></div>
           </div>
-          <section id="listView" class="list-view" hidden aria-label="List view"></section>
         </section>
         <section id="drawer" class="drawer" hidden aria-label="Details"></section>
       </div>
     </main>
 
     <div id="hover" class="hover" hidden role="tooltip"></div>
-    <script type="module" src="app.js?v=atlas-21"></script>
+    <script type="module" src="app.js?v=2"></script>
   </body>
 </html>

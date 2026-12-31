@@ -1,6 +1,9 @@
 import { LANES, ERAS, RHYMES, TOURS } from "./data/curated.js";
 
-const { default: payload } = await import(`./data/events-data.js?h=${Math.floor(Date.now() / 36e5)}`);
+const { default: payload } = await import(`./data/events-data.js?h=${Math.floor(Date.now() / 36e5)}`).catch((error) => {
+  document.querySelector("#app [role=status]").textContent = "Practice couldn’t load. Reload the page to try again.";
+  throw error;
+});
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAY = 864e5;
@@ -914,9 +917,8 @@ function viewHome() {
   mount(`<section class="home">
     <div class="hero">
       <div>
-        <p class="kicker">${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</p>
-        <h1>${today >= store.goal ? "Goal done for today." : today ? "Keep going." : "Ten minutes of history."}</h1>
-        <p class="muted">${EVENTS.length} events from your vault. ${due ? `<b>${due}</b> due for review` : "Nothing overdue"}, ${fresh} not yet studied.</p>
+        <h1>${today >= store.goal ? "Daily goal reached" : "Daily practice"}</h1>
+        <p class="muted">${due} due for review · ${fresh} new</p>
       </div>
       <a class="btn primary huge" href="#mix">Start daily mix <span class="muted-on">15 cards · about 10 min</span></a>
     </div>

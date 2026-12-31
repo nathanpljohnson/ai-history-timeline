@@ -2,7 +2,11 @@ import contextData from "./data/context-data.js?v=atlas-21";
 import { LANES, ERAS, ERA_SOURCES, WORLD, HARDWARE, RHYMES, ACTORS, REGIONS, MISSING_TOPICS, TOURS } from "./data/curated.js?v=atlas-21";
 
 // The vault export changes daily; an hourly query string keeps returning visitors off stale copies.
-const { default: timelinePayload } = await import(`./data/events-data.js?h=${Math.floor(Date.now() / 36e5)}`);
+const timelineStatus = document.getElementById("timelineStatus");
+const { default: timelinePayload } = await import(`./data/events-data.js?h=${Math.floor(Date.now() / 36e5)}`).catch((error) => {
+  timelineStatus.textContent = "The timeline couldn’t load. Reload the page to try again.";
+  throw error;
+});
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const ERA_H = 44;
@@ -141,13 +145,12 @@ const FONTS = {};
 
 function loadFonts() {
   const css = getComputedStyle(document.documentElement);
-  const serif = css.getPropertyValue("--serif").trim();
   const sans = css.getPropertyValue("--sans").trim();
   Object.assign(FONTS, {
-    landmark: `600 15.2px ${serif}`,
-    standard: `13.1px ${serif}`,
-    minor: `12.5px ${serif}`,
-    era: `italic 600 16px ${serif}`,
+    landmark: `600 15.2px ${sans}`,
+    standard: `13.1px ${sans}`,
+    minor: `12.5px ${sans}`,
+    era: `600 14px ${sans}`,
     mark: `10.5px ${sans}`
   });
 }
@@ -777,7 +780,8 @@ function viewYears() {
 
 function renderToolbar(events) {
   updateWhere();
-  els.countNow.textContent = `${events.length} of ${EVENTS.length} events${layout.folded ? " · context strips folded to make room" : ""}`;
+  const filteredCount = events.length < EVENTS.length ? `${events.length} of ${EVENTS.length} events` : "";
+  els.countNow.textContent = [filteredCount, layout.folded ? "Context strips collapsed" : ""].filter(Boolean).join(" · ");
   els.zoomRange.value = String(Math.round((Math.log(state.W / fitW()) / Math.log(MAX_ZOOM)) * 1000));
   els.scaleBtn.textContent = state.scale === "even" ? "Even years" : "Scaled by activity";
   els.scaleBtn.setAttribute("aria-pressed", String(state.scale === "activity"));
@@ -831,6 +835,8 @@ function renderAll() {
   renderGutter();
   renderOverview(events);
   renderToolbar(events);
+  timelineStatus.hidden = events.length > 0 || state.listView;
+  timelineStatus.textContent = "No matching events. Try a different search or reset the filters.";
   renderDrawer();
   renderTourPanel();
   renderList(events);
@@ -1156,6 +1162,10 @@ function renderList(events) {
   els.listView.hidden = !state.listView;
   document.body.classList.toggle("list-mode", state.listView);
   if (!state.listView && !window.__printing) return;
+  if (!events.length) {
+    els.listView.innerHTML = "<p>No matching events. Try a different search or reset the filters.</p>";
+    return;
+  }
   els.listView.innerHTML = ERAS.map((era) => {
     const items = events.filter((e) => e.t >= era.start && e.t < era.end).sort((a, b) => a.t - b.t);
     if (!items.length) return "";
@@ -1264,7 +1274,7 @@ function setMode(mode) {
     state.selected = null;
     state.drawer = null;
   }
-  for (const tab of els.modeTabs.querySelectorAll("[data-mode]")) tab.setAttribute("aria-selected", String(tab.dataset.mode === mode));
+  for (const tab of els.modeTabs.querySelectorAll("[data-mode]")) tab.setAttribute("aria-pressed", String(tab.dataset.mode === mode));
   renderStripToggles();
   renderAll();
 }
@@ -1773,7 +1783,7 @@ function bindEvents() {
   window.addEventListener("hashchange", () => {
     Object.assign(state, { selected: null, drawer: null, slice: null, rhyme: "", actor: "", tour: null });
     const after = readHash();
-    for (const tab of els.modeTabs.querySelectorAll("[data-mode]")) tab.setAttribute("aria-selected", String(tab.dataset.mode === state.mode));
+    for (const tab of els.modeTabs.querySelectorAll("[data-mode]")) tab.setAttribute("aria-pressed", String(tab.dataset.mode === state.mode));
     renderStripToggles();
     renderAll();
     after?.();
@@ -1840,7 +1850,7 @@ function init() {
   renderWeekOptions();
   bindEvents();
   const after = readHash();
-  for (const tab of els.modeTabs.querySelectorAll("[data-mode]")) tab.setAttribute("aria-selected", String(tab.dataset.mode === state.mode));
+  for (const tab of els.modeTabs.querySelectorAll("[data-mode]")) tab.setAttribute("aria-pressed", String(tab.dataset.mode === state.mode));
   renderStripToggles();
   fit();
   after?.();
