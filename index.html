@@ -7,7 +7,7 @@
     <title>AI History Timeline</title>
     <link rel="icon" href="assets/timeline.svg">
     <link rel="stylesheet" href="theme.css?v=2">
-    <link rel="stylesheet" href="styles.css?v=4">
+    <link rel="stylesheet" href="styles.css?v=5">
   </head>
   <body data-mode="explore">
     <a class="skip-link" href="#viewport">Skip to timeline</a>
@@ -140,11 +140,14 @@
             <div id="overviewWindow" class="ov-window"></div>
           </div>
         </section>
-        <section id="drawer" class="drawer" hidden aria-label="Details"></section>
+        <section id="drawer" class="drawer" hidden aria-label="Details">
+          <button id="drawerClose" type="button" class="dw-close" data-close aria-label="Close details">×</button>
+          <div id="drawerContent" class="drawer-inner"></div>
+        </section>
       </div>
     </main>
 
     <div id="hover" class="hover" hidden role="tooltip"></div>
-    <script type="module" src="app.js?v=4"></script>
+    <script type="module" src="app.js?v=5"></script>
   </body>
 </html>

@@ -1,5 +1,5 @@
 import contextData from "./data/context-data.js?v=atlas-21";
-import { LANES, ERAS, ERA_SOURCES, WORLD, HARDWARE, ACTORS, REGIONS, MISSING_TOPICS, TOURS } from "./data/curated.js?v=atlas-21";
+import { LANES, ERAS, ERA_SOURCES, WORLD, HARDWARE, REGIONS, MISSING_TOPICS, TOURS } from "./data/curated.js?v=atlas-21";
 
 // The vault export changes daily; an hourly query string keeps returning visitors off stale copies.
 const timelineStatus = document.getElementById("timelineStatus");
@@ -25,14 +25,13 @@ const STRIPS = {
   countries: { label: "Notable models by country", h: 56 },
   world: { label: "World", h: 48 },
   hardware: { label: "Hardware", h: 48 },
-  coverage: { label: "Vault coverage", h: 56 },
-  actors: { label: "Actors in the vault", h: 24 + ACTORS.length * 13 }
+  coverage: { label: "Vault coverage", h: 56 }
 };
-const STRIP_ORDER = ["compute", "countries", "world", "hardware", "coverage", "actors"];
+const STRIP_ORDER = ["compute", "countries", "world", "hardware", "coverage"];
 const MODE_STRIPS = {
   explore: ["compute", "world"],
   read: ["compute", "world"],
-  analyze: ["compute", "countries", "world", "hardware", "coverage", "actors"]
+  analyze: ["compute", "countries", "world", "hardware", "coverage"]
 };
 const REGION_COLORS = { US: "var(--r-us)", China: "var(--r-cn)", UK: "var(--r-uk)", Europe: "var(--r-eu)", Other: "var(--r-other)" };
 const GLOSSARY = {
@@ -57,7 +56,7 @@ const els = Object.fromEntries([
   "chart", "toolbar", "eraNow", "rangeNow", "countNow", "activeChips", "analyzeTools", "coverageBtn",
   "sliceBtn", "zoomOut", "zoomRange", "zoomIn", "fitBtn", "scaleBtn", "viewport", "head", "eraLabels", "gridLayer", "gutterHead", "canvas", "eraLayer", "axisLayer",
   "laneLayer", "lineageLayer", "cardLayer", "stripLayer", "sliceLayer", "gutter", "gutterInner", "overview",
-  "overviewEras", "overviewRug", "overviewWindow", "drawer", "hover", "listView", "stripToggles"
+  "overviewEras", "overviewRug", "overviewWindow", "drawer", "drawerContent", "drawerClose", "hover", "listView", "stripToggles"
 ].map((id) => [id, document.getElementById(id)]));
 
 const laneOfType = new Map(LANES.flatMap((lane) => lane.types.map((type) => [type, lane])));
@@ -79,7 +78,6 @@ const state = {
   drawer: null,
   showNote: false,
   slice: null,
-  actor: "",
   tour: null,
   step: 0,
   listView: false
@@ -193,7 +191,6 @@ function prepare(raw) {
   const complication = scot ? firstBullet(scot.text) : null;
   const centrality = Number(raw.centrality || 0);
   const tier = centrality >= 14 ? "landmark" : centrality >= 8 ? "standard" : "minor";
-  const text = [raw.title, raw.summary, core, sections["ai-history-notes"]?.text, why?.text].join(" ");
   return {
     ...raw,
     lane,
@@ -207,17 +204,9 @@ function prepare(raw) {
     why: why?.text || "",
     lineageHtml: sections["historical-references-and-lineages"]?.html || "",
     searchText: [raw.title, raw.yearLabel, raw.type, lane.name, raw.summary, raw.sourceNote, core, ...(raw.concepts || [])].join(" ").toLowerCase(),
-    actorText: text,
     regionText: [raw.title, raw.summary, core].join(" "),
     gap: raw.status === "gap" || /^gap\b/i.test(raw.title)
   };
-}
-
-function buildActors() {
-  for (const actor of ACTORS) {
-    const pattern = new RegExp(actor.pattern);
-    actor.events = EVENTS.filter((event) => pattern.test(event.actorText)).sort((a, b) => a.t - b.t);
-  }
 }
 
 const MODELS = contextData.models;
@@ -327,7 +316,6 @@ function connected(id) {
 
 function highlightIds() {
   if (state.mode === "read" && state.tour) return new Set(tourStep()?.ids || []);
-  if (state.actor) return new Set(ACTORS.find((a) => a.id === state.actor)?.events.map((e) => e.id) || []);
   if (state.lens) return new Set(EVENTS.filter((e) => (e.allConcepts || e.concepts || []).includes(state.lens)).map((e) => e.id));
   return null;
 }
@@ -356,20 +344,19 @@ function computeMetrics(compact) {
   const lanes = LANES.filter((lane) => !state.hiddenLanes.has(lane.id));
   const top = ERA_H + AXIS_H;
   const avail = vh - top - 10;
-  const fixed = (id) => id === "actors";
   let strips = STRIP_ORDER.filter((id) => state.strips.has(id));
   const pref = (list) => list.reduce((sum, id) => sum + STRIPS[id].h, 0);
   const minTwoRows = lanes.length * laneHeightFor(2, cardMetrics);
   let k = 1;
   const analyze = state.mode === "analyze";
   if (!analyze && avail - pref(strips) < minTwoRows) {
-    const flexible = pref(strips.filter((id) => !fixed(id)));
-    k = Math.max(0.7, (avail - minTwoRows - pref(strips.filter(fixed))) / Math.max(1, flexible));
-    const shrunk = strips.reduce((sum, id) => sum + (fixed(id) ? STRIPS[id].h : STRIPS[id].h * k), 0);
+    const preferredHeight = pref(strips);
+    k = Math.max(0.7, (avail - minTwoRows) / Math.max(1, preferredHeight));
+    const shrunk = preferredHeight * k;
     const mustFold = avail - shrunk < lanes.length * laneHeightFor(1, cardMetrics) + 20 || (state.drawer && avail - shrunk < minTwoRows);
     if (mustFold) strips = [];
   }
-  const stripH = (id) => Math.round(fixed(id) ? STRIPS[id].h : STRIPS[id].h * k);
+  const stripH = (id) => Math.round(STRIPS[id].h * k);
   const stripsH = strips.reduce((sum, id) => sum + stripH(id), 0);
   const minRows = compact ? 5 : state.mode === "explore" ? 4 : analyze ? 2 : 1;
   const laneH = Math.max(laneHeightFor(minRows, cardMetrics), Math.floor((avail - stripsH) / Math.max(1, lanes.length)));
@@ -692,29 +679,13 @@ function renderCoverageStrip(box) {
   return stripSvg(box, `${bars}<path class="cov-line" d="${line}"/>${gaps}`);
 }
 
-function renderActorsStrip(box) {
-  const rows = ACTORS.map((actor, i) => {
-    const y = 17 + i * 13;
-    if (!actor.events.length) return "";
-    const x0 = x(actor.events[0].t);
-    const x1 = x(actor.events.at(-1).t);
-    const active = state.actor === actor.id;
-    return `<g class="actor-row ${active ? "is-active" : ""} ${state.actor && !active ? "is-dim" : ""}" data-actor="${actor.id}">
-      <rect class="hit" x="${padL() - 20}" y="${y - 6}" width="${state.W + 40}" height="12"/>
-      <line x1="${x0}" x2="${Math.max(x1, x0 + 2)}" y1="${y}" y2="${y}"/>
-      ${actor.events.map((e) => `<circle class="lane-fill-${e.lane.id}" cx="${x(e.t)}" cy="${y}" r="3" data-id="${esc(e.id)}"><title>${esc(`${shortDate(e)} · ${e.title}`)}</title></circle>`).join("")}</g>`;
-  }).join("");
-  return stripSvg(box, rows);
-}
-
 function renderStrips() {
   els.stripLayer.innerHTML = layout.stripBoxes.map((box) => {
     if (box.id === "compute") return renderComputeStrip(box);
     if (box.id === "countries") return renderCountriesStrip(box);
     if (box.id === "world") return markerStrip(box, WORLD, "world");
     if (box.id === "hardware") return markerStrip(box, HARDWARE, "hardware");
-    if (box.id === "coverage") return renderCoverageStrip(box);
-    return renderActorsStrip(box);
+    return renderCoverageStrip(box);
   }).join("");
 }
 
@@ -753,8 +724,6 @@ function renderGutter() {
       extra = `<small class="g-legend">${Object.entries(REGION_COLORS).map(([r, c]) => `<span><i style="background:${c}"></i>${r}</span>`).join("")}</small>`;
     } else if (box.id === "coverage") {
       extra = `<small>bars: vault events/yr · line: Epoch models/yr · red: missing notes</small>`;
-    } else if (box.id === "actors") {
-      extra = ACTORS.map((actor, i) => `<button type="button" class="g-actor ${state.actor === actor.id ? "is-active" : ""}" data-actor="${actor.id}" style="top:${17 + i * 13 - 7}px">${esc(actor.name)}</button>`).join("");
     } else if (box.id === "world" || box.id === "hardware") {
       extra = `<small>${box.id === "world" ? "Political & economic context" : "Chips & platforms"}</small>`;
     }
@@ -795,7 +764,6 @@ function renderToolbar(events) {
   els.sliceBtn.setAttribute("aria-pressed", String(state.slice !== null));
   const chips = [];
   if (state.lens) chips.push(["lens", `Concept: ${state.lens}`]);
-  if (state.actor) chips.push(["actor", `Actor: ${ACTORS.find((r) => r.id === state.actor)?.name}`]);
   if (state.query) chips.push(["query", `Search: “${state.query}”`]);
   if (state.analysisLens) chips.push(["analysisLens", `Lens: ${els.analysisLens.selectedOptions[0]?.textContent}`]);
   if (state.week) chips.push(["week", `Week: ${state.week.split(" · ")[0]}`]);
@@ -804,7 +772,7 @@ function renderToolbar(events) {
   for (const id of state.hiddenLanes) chips.push([`lane:${id}`, `Hidden: ${LANES.find((l) => l.id === id).short}`]);
   els.activeChips.innerHTML = chips.map(([key, label]) => `<button type="button" class="active-chip" data-clear="${esc(key)}">${esc(label)} <span aria-hidden="true">×</span></button>`).join("");
   els.analyzeTools.hidden = state.mode !== "analyze";
-  const filterCount = chips.filter(([key]) => !["lens", "actor"].includes(key)).length;
+  const filterCount = chips.filter(([key]) => key !== "lens").length;
   els.filtersBtn.querySelector("b").textContent = filterCount ? String(filterCount) : "";
 }
 
@@ -862,11 +830,17 @@ function openDrawer(kind, id) {
 }
 
 function closeDrawer() {
+  const restoreFocus = els.drawer.contains(document.activeElement);
+  if (state.drawer?.kind === "concept") {
+    state.lens = "";
+    els.lensSelect.value = "";
+  }
   state.drawer = null;
   state.selected = null;
   state.showNote = false;
   if (state.slice !== null) state.slice = null;
   renderAll();
+  if (restoreFocus) els.viewport.focus({ preventScroll: true });
 }
 
 function eventChip(event, extra = "") {
@@ -908,7 +882,6 @@ function drawerEvent(event) {
         <button type="button" data-slice-at="${Math.floor(event.t)}">Slice ${Math.floor(event.t)}</button>
         ${event.obsidianUri ? `<a href="${esc(event.obsidianUri)}">Obsidian</a>` : ""}
         ${event.sourceUrl ? `<a href="${esc(event.sourceUrl)}" target="_blank" rel="noreferrer">Source ↗</a>` : ""}
-        <button type="button" class="dw-close" data-close aria-label="Close">×</button>
       </div>
     </header>
     <div class="dw-grid three">
@@ -952,7 +925,7 @@ function drawerEra(era) {
     <header class="dw-head">
       <div class="dw-kicker">Era · ${era.start}–${era.end === 2030 ? "present" : era.end}${era.id.startsWith("winter") ? " · contraction" : ""}</div>
       <h2>${esc(era.name)}</h2>
-      <div class="dw-actions"><button type="button" data-zoom="${era.start},${era.end}">Zoom to era</button><button type="button" class="dw-close" data-close aria-label="Close">×</button></div>
+      <div class="dw-actions"><button type="button" data-zoom="${era.start},${era.end}">Zoom to era</button></div>
     </header>
     <div class="dw-grid two">
       <section class="dw-block story"><h3>Synopsis</h3><p>${esc(era.synopsis)}</p><h3>Where the boundary is contested</h3><p>${esc(era.boundary)}</p><p class="muted small">${esc(ERA_SOURCES)} Synopses are Claude drafts.</p></section>
@@ -975,7 +948,6 @@ function drawerSlice(year) {
       <div class="dw-actions">
         <button type="button" data-slice-step="-1" aria-label="Earlier year">← ${year - 1}</button>
         <button type="button" data-slice-step="1" aria-label="Later year">${year + 1} →</button>
-        <button type="button" class="dw-close" data-close aria-label="Close">×</button>
       </div>
     </header>
     <div class="slice-grid">
@@ -984,22 +956,6 @@ function drawerSlice(year) {
         return `<section class="dw-block slice-col lane-${lane.id}"><h3><span class="lane-dot lane-${lane.id}"></span>${esc(lane.name)}</h3>${items.map((e) => eventChip(e, Math.floor(e.t) === year ? "" : "")).join("") || `<p class="muted">Nothing in the vault</p>`}</section>`;
       }).join("")}
       <section class="dw-block slice-col"><h3>Context</h3>${contextAt(year + 0.5, 2)}</section>
-    </div>`;
-}
-
-function drawerActor(actor) {
-  const events = actor.events;
-  const byLane = LANES.map((lane) => [lane, events.filter((e) => e.lane.id === lane.id).length]);
-  return `
-    <header class="dw-head">
-      <div class="dw-kicker">Actor · ${esc(actor.kind)} · mentioned in ${events.length} notes</div>
-      <h2>${esc(actor.name)}</h2>
-      <div class="dw-actions">${events.length ? `<button type="button" data-zoom="${events[0].t - 1},${events.at(-1).t + 1}">Fit on timeline</button>` : ""}<button type="button" class="dw-close" data-close aria-label="Close">×</button></div>
-    </header>
-    <div class="dw-grid two">
-      <section class="dw-block"><h3>Where they act</h3><div class="lane-bars">${byLane.map(([lane, n]) => `<div><span>${esc(lane.short)}</span><i class="lane-bg-${lane.id}" style="width:${(n / Math.max(1, events.length)) * 100}%"></i><b>${n}</b></div>`).join("")}</div>
-        <p class="muted small">Found by matching the name in event titles, summaries and note text. This is activity in the vault, not a biography.</p></section>
-      <section class="dw-block"><h3>Appearances</h3><div class="chip-grid">${events.map((e) => eventChip(e)).join("")}</div></section>
     </div>`;
 }
 
@@ -1024,7 +980,6 @@ function drawerCoverage() {
     <header class="dw-head">
       <div class="dw-kicker">Coverage report · how complete is this history?</div>
       <h2>What the vault sees, and what it misses</h2>
-      <div class="dw-actions"><button type="button" class="dw-close" data-close aria-label="Close">×</button></div>
     </header>
     <div class="dw-grid three">
       <section class="dw-block"><h3>Places named in events</h3>
@@ -1050,7 +1005,7 @@ function drawerConcept(concept) {
     <header class="dw-head">
       <div class="dw-kicker">Concept lens · ${events.length} events</div>
       <h2>${esc(concept)}</h2>
-      <div class="dw-actions"><button type="button" data-clear="lens">Clear lens</button><button type="button" class="dw-close" data-close aria-label="Close">×</button></div>
+      <div class="dw-actions"><button type="button" data-clear="lens">Clear lens</button></div>
     </header>
     <div class="dw-grid two">
       <section class="dw-block story"><h3>Definition</h3><p>${esc(GLOSSARY[concept] || "A concept tagged in the vault notes.")}</p></section>
@@ -1060,43 +1015,44 @@ function drawerConcept(concept) {
 
 function drawerReference(kind) {
   if (kind === "glossary") {
-    return `<header class="dw-head"><div class="dw-kicker">Reference</div><h2>Technology-history terms</h2><div class="dw-actions"><button type="button" class="dw-close" data-close aria-label="Close">×</button></div></header>
+    return `<header class="dw-head"><div class="dw-kicker">Reference</div><h2>Technology-history terms</h2></header>
       <dl class="glossary">${Object.entries(GLOSSARY).map(([t, d]) => `<div><dt><button type="button" class="concept-tag" data-lens="${esc(t)}">${esc(t)}</button></dt><dd>${esc(d)}</dd></div>`).join("")}</dl>`;
   }
   if (kind === "bibliography") {
     const events = visibleEvents().filter((e) => e.vaultNote?.citation);
-    return `<header class="dw-head"><div class="dw-kicker">Reference · ${events.length} visible sources</div><h2>Bibliography</h2><div class="dw-actions"><button type="button" class="dw-close" data-close aria-label="Close">×</button></div></header>
+    return `<header class="dw-head"><div class="dw-kicker">Reference · ${events.length} visible sources</div><h2>Bibliography</h2></header>
       <ol class="biblio">${events.map((e) => `<li><button type="button" class="link" data-goto="${esc(e.id)}">${esc(shortDate(e))}</button> ${esc(e.vaultNote.citation)}</li>`).join("")}</ol>
       <p class="muted small">Context data: ${esc(contextData.source.name)} (${esc(contextData.source.license)}), ${esc(contextData.source.url)}, fetched ${new Date(contextData.source.fetchedAt).toLocaleDateString()}.</p>`;
   }
-  return `<header class="dw-head"><div class="dw-kicker">How to read this timeline</div><h2>Reading the page</h2><div class="dw-actions"><button type="button" class="dw-close" data-close aria-label="Close">×</button></div></header>
+  return `<header class="dw-head"><div class="dw-kicker">How to read this timeline</div><h2>Reading the page</h2></header>
     <div class="dw-grid three">
       <section class="dw-block"><h3>Lanes</h3>${LANES.map((l) => `<p><span class="lane-dot lane-${l.id}"></span><b>${esc(l.name)}</b>: ${esc(l.blurb)}</p>`).join("")}<p class="muted small">Colour always means lane. Card size means importance (how many notes link to it).</p></section>
       <section class="dw-block"><h3>Time</h3><p>Eras get width by how much happens in them, so the 2020s are readable. Switch to <b>Even years</b> to see real proportions. Winters are tinted blue-grey. Faded era edges mark contested boundaries.</p><p>Small ticks under each lane mark every event. <b>+N</b> chips gather events with no room for a card: click one to zoom in.</p></section>
-      <section class="dw-block"><h3>Moves</h3><p><b>Click an event</b> to trace its earlier and later links. <b>Click the year axis</b> or press <kbd>S</kbd> for a cross-section. In Analyze, explore <b>actors</b> and the <b>coverage report</b>. In Read, take a guided tour.</p><p class="muted small">Keys: ←/→ events or tour steps · [ ] move the slice · +/− zoom · / search · Esc close.</p></section>
+      <section class="dw-block"><h3>Moves</h3><p><b>Click an event</b> to trace its earlier and later links. <b>Click the year axis</b> or press <kbd>S</kbd> for a cross-section. In Analyze, open the <b>coverage report</b>. In Read, take a guided tour.</p><p class="muted small">Keys: ←/→ events or tour steps · [ ] move the slice · +/− zoom · / search · Esc close.</p></section>
     </div>`;
 }
 
 function renderDrawer() {
   const d = state.drawer;
   const key = d ? `${d.kind}:${d.id}:${state.showNote}:${d.kind === "slice" ? state.slice : ""}:${state.query}` : "";
+  const opening = els.drawer.hidden && Boolean(d);
   els.drawer.hidden = !d;
   document.body.classList.toggle("drawer-open", Boolean(d));
   if (key === drawerKey) return;
   drawerKey = key;
   if (!d) {
-    els.drawer.innerHTML = "";
+    els.drawerContent.replaceChildren();
     return;
   }
   const html = d.kind === "event" ? drawerEvent(byId.get(d.id))
     : d.kind === "era" ? drawerEra(ERAS.find((e) => e.id === d.id))
       : d.kind === "slice" ? drawerSlice(state.slice)
-        : d.kind === "actor" ? drawerActor(ACTORS.find((a) => a.id === d.id))
-          : d.kind === "coverage" ? drawerCoverage()
-            : d.kind === "concept" ? drawerConcept(d.id)
-              : drawerReference(d.id);
-  els.drawer.innerHTML = `<div class="drawer-inner">${html}</div>`;
-  els.drawer.scrollTop = 0;
+        : d.kind === "coverage" ? drawerCoverage()
+          : d.kind === "concept" ? drawerConcept(d.id)
+            : drawerReference(d.id);
+  els.drawerContent.innerHTML = html;
+  els.drawerContent.scrollTop = 0;
+  if (opening) els.drawerClose.focus({ preventScroll: true });
 }
 
 // ---------- tours (Read mode) ----------
@@ -1253,9 +1209,6 @@ function setMode(mode) {
   if (state.mode === mode) return;
   state.mode = mode;
   state.strips = new Set(MODE_STRIPS[mode]);
-  if (mode !== "analyze") {
-    state.actor = "";
-  }
   if (mode !== "read") state.tour = null;
   if (mode === "read") {
     state.selected = null;
@@ -1268,14 +1221,13 @@ function setMode(mode) {
 
 function clearKey(key) {
   if (key === "lens") state.lens = "";
-  else if (key === "actor") state.actor = "";
   else if (key === "query") { state.query = ""; els.search.value = ""; }
   else if (key === "analysisLens") { state.analysisLens = ""; els.analysisLens.value = ""; }
   else if (key === "week") { state.week = ""; els.weekSelect.value = ""; }
   else if (key === "landmarksOnly") { state.landmarksOnly = false; els.landmarksOnly.checked = false; }
   else if (key === "newOnly") { state.newOnly = false; els.newOnly.checked = false; }
   else if (key.startsWith("lane:")) state.hiddenLanes.delete(key.slice(5));
-  if (["lens", "actor"].includes(key) && state.drawer && ["concept", "actor"].includes(state.drawer.kind)) state.drawer = null;
+  if (key === "lens" && state.drawer?.kind === "concept") return closeDrawer();
   renderLaneFilters();
   els.lensSelect.value = state.lens;
   renderAll();
@@ -1445,7 +1397,7 @@ function bindEvents() {
   els.landmarksOnly.addEventListener("change", () => { state.landmarksOnly = els.landmarksOnly.checked; renderAll(); });
   els.newOnly.addEventListener("change", () => { state.newOnly = els.newOnly.checked; renderAll(); });
   els.resetFilters.addEventListener("click", () => {
-    Object.assign(state, { query: "", lens: "", week: "", analysisLens: "", landmarksOnly: false, newOnly: false, actor: "", selected: null, drawer: null, slice: null });
+    Object.assign(state, { query: "", lens: "", week: "", analysisLens: "", landmarksOnly: false, newOnly: false, selected: null, drawer: null, slice: null });
     state.hiddenLanes.clear();
     els.search.value = "";
     els.lensSelect.value = "";
@@ -1581,8 +1533,6 @@ function bindEvents() {
     }
     const era = e.target.closest("[data-era]");
     if (era) return openDrawer("era", era.dataset.era);
-    const actor = e.target.closest("[data-actor]");
-    if (actor) return toggleActor(actor.dataset.actor);
     if (e.target.closest("#axisLayer") && !e.target.closest(".era-label")) {
       setSlice(Math.floor(yearAt(e.clientX - els.viewport.getBoundingClientRect().left + els.viewport.scrollLeft)));
     }
@@ -1621,8 +1571,6 @@ function bindEvents() {
   });
 
   els.gutter.addEventListener("click", (e) => {
-    const actor = e.target.closest("[data-actor]");
-    if (actor) return toggleActor(actor.dataset.actor);
     const lane = e.target.closest("[data-lane-info]");
     if (lane) {
       state.hiddenLanes = new Set(LANES.filter((l) => l.id !== lane.dataset.laneInfo).map((l) => l.id));
@@ -1715,8 +1663,7 @@ function bindEvents() {
     if (e.key === "Escape") {
       if (!els.filtersPop.hidden || !els.menuPop.hidden) return closePopovers();
       if (state.drawer || state.selected) return closeDrawer();
-      if (state.actor || state.lens) {
-        state.actor = "";
+      if (state.lens) {
         state.lens = "";
         els.lensSelect.value = "";
         return renderAll();
@@ -1743,7 +1690,7 @@ function bindEvents() {
   });
 
   window.addEventListener("hashchange", () => {
-    Object.assign(state, { selected: null, drawer: null, slice: null, actor: "", tour: null });
+    Object.assign(state, { selected: null, drawer: null, slice: null, tour: null });
     const after = readHash();
     for (const tab of els.modeTabs.querySelectorAll("[data-mode]")) tab.setAttribute("aria-pressed", String(tab.dataset.mode === state.mode));
     renderStripToggles();
@@ -1785,21 +1732,10 @@ function setScale(mode) {
   setTimeout(() => document.body.classList.remove("is-rescaling"), 500);
 }
 
-function toggleActor(id) {
-  if (state.actor === id) {
-    state.actor = "";
-    closeDrawer();
-    return;
-  }
-  state.actor = id;
-  openDrawer("actor", id);
-}
-
 function init() {
   loadFonts();
   EVENTS = timelinePayload.events.map(prepare).sort((a, b) => a.t - b.t);
   byId = new Map(EVENTS.map((e) => [e.id, e]));
-  buildActors();
   els.mastCount.textContent = `${EVENTS.length} events · ${Math.floor(EVENTS[0].t)}–${Math.floor(EVENTS.at(-1).t)}`;
   els.syncTime.textContent = new Date(timelinePayload.generatedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   let theme = "auto";
