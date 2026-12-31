@@ -1,5 +1,5 @@
 import contextData from "./data/context-data.js?v=atlas-21";
-import { LANES, ERAS, ERA_SOURCES, WORLD, HARDWARE, RHYMES, ACTORS, REGIONS, MISSING_TOPICS, TOURS } from "./data/curated.js?v=atlas-21";
+import { LANES, ERAS, ERA_SOURCES, WORLD, HARDWARE, ACTORS, REGIONS, MISSING_TOPICS, TOURS } from "./data/curated.js?v=atlas-21";
 
 // The vault export changes daily; an hourly query string keeps returning visitors off stale copies.
 const timelineStatus = document.getElementById("timelineStatus");
@@ -54,7 +54,7 @@ const GLOSSARY = {
 const els = Object.fromEntries([
   "mastCount", "modeTabs", "search", "filtersBtn", "filtersPop", "menuBtn", "menuPop", "laneFilters", "lensSelect",
   "weekSelect", "weekField", "analysisLens", "landmarksOnly", "newOnly", "resetFilters", "syncTime", "stage", "tourPanel",
-  "chart", "toolbar", "eraNow", "rangeNow", "countNow", "activeChips", "analyzeTools", "rhymeSelect", "coverageBtn",
+  "chart", "toolbar", "eraNow", "rangeNow", "countNow", "activeChips", "analyzeTools", "coverageBtn",
   "sliceBtn", "zoomOut", "zoomRange", "zoomIn", "fitBtn", "scaleBtn", "viewport", "head", "eraLabels", "gridLayer", "gutterHead", "canvas", "eraLayer", "axisLayer",
   "laneLayer", "lineageLayer", "cardLayer", "stripLayer", "sliceLayer", "gutter", "gutterInner", "overview",
   "overviewEras", "overviewRug", "overviewWindow", "drawer", "hover", "listView", "stripToggles"
@@ -79,7 +79,6 @@ const state = {
   drawer: null,
   showNote: false,
   slice: null,
-  rhyme: "",
   actor: "",
   tour: null,
   step: 0,
@@ -328,7 +327,6 @@ function connected(id) {
 
 function highlightIds() {
   if (state.mode === "read" && state.tour) return new Set(tourStep()?.ids || []);
-  if (state.rhyme) return new Set(RHYMES.find((r) => r.id === state.rhyme)?.ids || []);
   if (state.actor) return new Set(ACTORS.find((a) => a.id === state.actor)?.events.map((e) => e.id) || []);
   if (state.lens) return new Set(EVENTS.filter((e) => (e.allConcepts || e.concepts || []).includes(state.lens)).map((e) => e.id));
   return null;
@@ -350,8 +348,8 @@ function laneHeightFor(rows, { rowH, cardH }) {
   return RUG_H + 6 + (rows - 1) * rowH + cardH;
 }
 
-// Vertical budget: lanes keep two card rows first, strips shrink to fit, and strips fold away
-// only when the drawer leaves too little room; the canvas scrolls vertically as a last resort.
+// Give Explore enough rows for stacks even when the canvas needs to scroll.
+// Shrink or fold context strips when space is limited.
 function computeMetrics(compact) {
   const cardMetrics = compact ? OVERVIEW_CARDS : DETAIL_CARDS;
   const vh = els.viewport.clientHeight;
@@ -373,7 +371,8 @@ function computeMetrics(compact) {
   }
   const stripH = (id) => Math.round(fixed(id) ? STRIPS[id].h : STRIPS[id].h * k);
   const stripsH = strips.reduce((sum, id) => sum + stripH(id), 0);
-  const laneH = Math.max(laneHeightFor(compact ? 5 : analyze ? 2 : 1, cardMetrics), Math.floor((avail - stripsH) / Math.max(1, lanes.length)));
+  const minRows = compact ? 5 : state.mode === "explore" ? 4 : analyze ? 2 : 1;
+  const laneH = Math.max(laneHeightFor(minRows, cardMetrics), Math.floor((avail - stripsH) / Math.max(1, lanes.length)));
   let y = top;
   const laneBoxes = lanes.map((lane) => {
     const rows = 1 + Math.floor((laneH - laneHeightFor(1, cardMetrics)) / cardMetrics.rowH);
@@ -408,12 +407,16 @@ function layoutLane(box, events, priority, compact) {
   const placed = [];
   const overflow = [];
   const free = (row, left, right) => occupancy[row].every(([a, b]) => right <= a || left >= b);
+  const stagger = state.mode === "explore" && !compact;
+  const preferredRows = stagger
+    ? new Map(events.map((event, index) => [event.id, box.rows - 1 - (index % 3)]))
+    : null;
   const order = [...events].sort((a, b) => priority(b) - priority(a) || a.t - b.t);
   for (const event of order) {
     const left = x(event.t);
     let { w, span } = compact
       ? { w: Math.max(82, Math.min(170, Math.round(textW(event.title, FONTS.minor) + 16))), span: 1 }
-      : cardSize(event, box.rows);
+      : cardSize(event, stagger ? 1 : box.rows);
     let row = -1;
     const fits = (s) => {
       for (let r = box.rows - 1; r >= s - 1; r -= 1) {
@@ -423,7 +426,10 @@ function layoutLane(box, events, priority, compact) {
       }
       return -1;
     };
-    row = fits(span);
+    const preferredRow = preferredRows?.get(event.id);
+    row = preferredRow !== undefined && free(preferredRow, left - 2, left + w + gap)
+      ? preferredRow
+      : fits(span);
     if (row === -1 && span === 2) {
       span = 1;
       w = singleWidth(event);
@@ -554,17 +560,15 @@ function renderLanes() {
 }
 
 function renderCards() {
-  const rhyme = RHYMES.find((r) => r.id === state.rhyme);
   const tourIds = state.mode === "read" && state.tour ? tourStep()?.ids || [] : [];
   els.cardLayer.innerHTML = [...layout.cards.values()].map(({ event, left, top, w, h, span, drop }) => {
     const focus = focusOf(event, layout.highlight, layout.lineage);
-    const rank = rhyme ? rhyme.ids.indexOf(event.id) + 1 : 0;
     const dek = span === 2 ? `<span class="card-dek">${esc(excerpt(event.story, 120))}</span>` : "";
     return `<button class="card ${layout.compact ? "is-compact" : ""} tier-${event.tier} lane-${event.lane.id} ${span === 2 ? "is-tall" : ""} ${focus} ${event.gap ? "is-gap" : ""} ${tourIds.includes(event.id) ? "is-tour" : ""}" type="button" data-id="${esc(event.id)}"
       aria-label="${esc(`${displayDate(event)}: ${event.title}. ${event.lane.name}`)}" aria-pressed="${event.id === state.selected}"
       style="left:${left}px;top:${top}px;width:${w}px;height:${h}px;--drop:${drop}px">
       <span class="card-date">${esc(shortDate(event))}${event.draft ? "" : ""}${event.isNew ? ` <em class="card-new">new</em>` : ""}</span>
-      <span class="card-title">${esc(event.title)}</span>${dek}${rank ? `<span class="card-rank">${rank}</span>` : ""}</button>`;
+      <span class="card-title">${esc(event.title)}</span>${dek}</button>`;
   }).join("");
 }
 
@@ -595,11 +599,6 @@ function renderLineage() {
       const earlier = other.t < selected.t;
       paths.push(`<path class="lineage ${earlier ? "is-earlier" : "is-later"}" d="${earlier ? curve(to, from) : curve(from, to)}" marker-end="url(#arrow-${earlier ? "earlier" : "later"})"/>`);
     }
-  }
-  const rhyme = RHYMES.find((r) => r.id === state.rhyme);
-  if (rhyme && !selected) {
-    const points = rhyme.ids.map((id) => byId.get(id)).filter(Boolean).map(anchor).filter(Boolean);
-    for (let i = 1; i < points.length; i += 1) paths.push(`<path class="rhyme-path" d="${curve(points[i - 1], points[i])}"/>`);
   }
   els.lineageLayer.setAttribute("width", width);
   els.lineageLayer.setAttribute("height", layout.height);
@@ -796,7 +795,6 @@ function renderToolbar(events) {
   els.sliceBtn.setAttribute("aria-pressed", String(state.slice !== null));
   const chips = [];
   if (state.lens) chips.push(["lens", `Concept: ${state.lens}`]);
-  if (state.rhyme) chips.push(["rhyme", `Rhyme: ${RHYMES.find((r) => r.id === state.rhyme)?.name}`]);
   if (state.actor) chips.push(["actor", `Actor: ${ACTORS.find((r) => r.id === state.actor)?.name}`]);
   if (state.query) chips.push(["query", `Search: “${state.query}”`]);
   if (state.analysisLens) chips.push(["analysisLens", `Lens: ${els.analysisLens.selectedOptions[0]?.textContent}`]);
@@ -806,8 +804,7 @@ function renderToolbar(events) {
   for (const id of state.hiddenLanes) chips.push([`lane:${id}`, `Hidden: ${LANES.find((l) => l.id === id).short}`]);
   els.activeChips.innerHTML = chips.map(([key, label]) => `<button type="button" class="active-chip" data-clear="${esc(key)}">${esc(label)} <span aria-hidden="true">×</span></button>`).join("");
   els.analyzeTools.hidden = state.mode !== "analyze";
-  els.rhymeSelect.value = state.rhyme;
-  const filterCount = chips.filter(([key]) => !["lens", "rhyme", "actor"].includes(key)).length;
+  const filterCount = chips.filter(([key]) => !["lens", "actor"].includes(key)).length;
   els.filtersBtn.querySelector("b").textContent = filterCount ? String(filterCount) : "";
 }
 
@@ -895,7 +892,6 @@ function drawerEvent(event) {
   const lineage = connected(event.id);
   const earlier = lineage.filter((e) => e.t < event.t);
   const later = lineage.filter((e) => e.t >= event.t);
-  const rhymes = RHYMES.filter((r) => r.ids.includes(event.id));
   const sameMoment = EVENTS.filter((e) => e.id !== event.id && Math.abs(e.t - event.t) <= 1 && e.lane.id !== event.lane.id).sort((a, b) => b.centrality - a.centrality).slice(0, 6);
   const concepts = (event.allConcepts?.length ? event.allConcepts : event.concepts || []);
   const note = event.vaultNote;
@@ -932,7 +928,6 @@ function drawerEvent(event) {
       <section class="dw-block"><h3>At that moment</h3>${contextAt(event.t)}
         ${sameMoment.length ? `<h4>Elsewhere within a year</h4>${sameMoment.map((e) => eventChip(e)).join("")}` : ""}</section>
       <section class="dw-block"><h3>Threads</h3>
-        ${rhymes.length ? `<h4>Rhymes with</h4>${rhymes.map((r) => `<button type="button" class="thread-btn" data-rhyme="${r.id}">${esc(r.name)}</button>`).join("")}` : ""}
         ${concepts.length ? `<h4>Concepts</h4><div class="concept-row">${concepts.map((c) => `<button type="button" class="concept-tag" data-lens="${esc(c)}">${esc(c)}</button>`).join("")}</div>` : ""}
         ${note?.citation ? `<h4>Citation</h4><p class="cite">${esc(note.citation)}</p>` : ""}
         ${quality.missing?.length ? `<h4>Note gaps</h4><p class="muted">Missing ${esc(quality.missing.join(", "))}</p>` : ""}
@@ -989,20 +984,6 @@ function drawerSlice(year) {
         return `<section class="dw-block slice-col lane-${lane.id}"><h3><span class="lane-dot lane-${lane.id}"></span>${esc(lane.name)}</h3>${items.map((e) => eventChip(e, Math.floor(e.t) === year ? "" : "")).join("") || `<p class="muted">Nothing in the vault</p>`}</section>`;
       }).join("")}
       <section class="dw-block slice-col"><h3>Context</h3>${contextAt(year + 0.5, 2)}</section>
-    </div>`;
-}
-
-function drawerRhyme(rhyme) {
-  const events = rhyme.ids.map((id) => byId.get(id)).filter(Boolean);
-  return `
-    <header class="dw-head">
-      <div class="dw-kicker">Rhyme · a pattern that recurs</div>
-      <h2>${esc(rhyme.name)}</h2>
-      <div class="dw-actions"><button type="button" data-zoom="${events[0].t - 1},${events.at(-1).t + 1}">Fit on timeline</button><button type="button" class="dw-close" data-close aria-label="Close">×</button></div>
-    </header>
-    <div class="dw-grid two">
-      <section class="dw-block story"><h3>The pattern</h3><p>${esc(rhyme.thesis)}</p><p class="muted small">Interpretive pairing; Claude draft.</p></section>
-      <section class="dw-block"><h3>Instances</h3><ol class="rhyme-list">${events.map((e) => `<li>${eventChip(e)}<p>${esc(excerpt(e.story, 170))}</p></li>`).join("")}</ol></section>
     </div>`;
 }
 
@@ -1092,7 +1073,7 @@ function drawerReference(kind) {
     <div class="dw-grid three">
       <section class="dw-block"><h3>Lanes</h3>${LANES.map((l) => `<p><span class="lane-dot lane-${l.id}"></span><b>${esc(l.name)}</b>: ${esc(l.blurb)}</p>`).join("")}<p class="muted small">Colour always means lane. Card size means importance (how many notes link to it).</p></section>
       <section class="dw-block"><h3>Time</h3><p>Eras get width by how much happens in them, so the 2020s are readable. Switch to <b>Even years</b> to see real proportions. Winters are tinted blue-grey. Faded era edges mark contested boundaries.</p><p>Small ticks under each lane mark every event. <b>+N</b> chips gather events with no room for a card: click one to zoom in.</p></section>
-      <section class="dw-block"><h3>Moves</h3><p><b>Click an event</b> to trace its earlier and later links. <b>Click the year axis</b> or press <kbd>S</kbd> for a cross-section. In Analyze, follow <b>rhymes</b>, <b>actors</b> and the <b>coverage report</b>. In Read, take a guided tour.</p><p class="muted small">Keys: ←/→ events or tour steps · [ ] move the slice · +/− zoom · / search · Esc close.</p></section>
+      <section class="dw-block"><h3>Moves</h3><p><b>Click an event</b> to trace its earlier and later links. <b>Click the year axis</b> or press <kbd>S</kbd> for a cross-section. In Analyze, explore <b>actors</b> and the <b>coverage report</b>. In Read, take a guided tour.</p><p class="muted small">Keys: ←/→ events or tour steps · [ ] move the slice · +/− zoom · / search · Esc close.</p></section>
     </div>`;
 }
 
@@ -1110,11 +1091,10 @@ function renderDrawer() {
   const html = d.kind === "event" ? drawerEvent(byId.get(d.id))
     : d.kind === "era" ? drawerEra(ERAS.find((e) => e.id === d.id))
       : d.kind === "slice" ? drawerSlice(state.slice)
-        : d.kind === "rhyme" ? drawerRhyme(RHYMES.find((r) => r.id === d.id))
-          : d.kind === "actor" ? drawerActor(ACTORS.find((a) => a.id === d.id))
-            : d.kind === "coverage" ? drawerCoverage()
-              : d.kind === "concept" ? drawerConcept(d.id)
-                : drawerReference(d.id);
+        : d.kind === "actor" ? drawerActor(ACTORS.find((a) => a.id === d.id))
+          : d.kind === "coverage" ? drawerCoverage()
+            : d.kind === "concept" ? drawerConcept(d.id)
+              : drawerReference(d.id);
   els.drawer.innerHTML = `<div class="drawer-inner">${html}</div>`;
   els.drawer.scrollTop = 0;
 }
@@ -1274,7 +1254,6 @@ function setMode(mode) {
   state.mode = mode;
   state.strips = new Set(MODE_STRIPS[mode]);
   if (mode !== "analyze") {
-    state.rhyme = "";
     state.actor = "";
   }
   if (mode !== "read") state.tour = null;
@@ -1289,7 +1268,6 @@ function setMode(mode) {
 
 function clearKey(key) {
   if (key === "lens") state.lens = "";
-  else if (key === "rhyme") state.rhyme = "";
   else if (key === "actor") state.actor = "";
   else if (key === "query") { state.query = ""; els.search.value = ""; }
   else if (key === "analysisLens") { state.analysisLens = ""; els.analysisLens.value = ""; }
@@ -1297,7 +1275,7 @@ function clearKey(key) {
   else if (key === "landmarksOnly") { state.landmarksOnly = false; els.landmarksOnly.checked = false; }
   else if (key === "newOnly") { state.newOnly = false; els.newOnly.checked = false; }
   else if (key.startsWith("lane:")) state.hiddenLanes.delete(key.slice(5));
-  if (["lens", "rhyme", "actor"].includes(key) && state.drawer && ["concept", "rhyme", "actor"].includes(state.drawer.kind)) state.drawer = null;
+  if (["lens", "actor"].includes(key) && state.drawer && ["concept", "actor"].includes(state.drawer.kind)) state.drawer = null;
   renderLaneFilters();
   els.lensSelect.value = state.lens;
   renderAll();
@@ -1311,7 +1289,6 @@ function writeHash() {
   if (state.selected) params.set("event", state.selected);
   else if (state.drawer?.kind === "era") params.set("era", state.drawer.id);
   if (state.slice !== null) params.set("slice", state.slice);
-  if (state.rhyme) params.set("rhyme", state.rhyme);
   if (state.tour) params.set("tour", `${state.tour}/${state.step + 1}`);
   const hash = params.toString();
   if (location.hash.slice(1) !== hash) history.replaceState(null, "", hash ? `#${hash}` : location.pathname + location.search);
@@ -1332,12 +1309,6 @@ function readHash() {
       state.step = Math.max(0, Number(step || 1) - 1);
       return () => goToStep(state.step);
     }
-  }
-  if (params.get("rhyme") && RHYMES.some((r) => r.id === params.get("rhyme"))) {
-    state.mode = "analyze";
-    state.strips = new Set(MODE_STRIPS.analyze);
-    state.rhyme = params.get("rhyme");
-    state.drawer = { kind: "rhyme", id: state.rhyme };
   }
   if (params.get("slice")) return () => setSlice(Number(params.get("slice")));
   if (params.get("event") && byId.has(params.get("event"))) return () => select(params.get("event"));
@@ -1474,7 +1445,7 @@ function bindEvents() {
   els.landmarksOnly.addEventListener("change", () => { state.landmarksOnly = els.landmarksOnly.checked; renderAll(); });
   els.newOnly.addEventListener("change", () => { state.newOnly = els.newOnly.checked; renderAll(); });
   els.resetFilters.addEventListener("click", () => {
-    Object.assign(state, { query: "", lens: "", week: "", analysisLens: "", landmarksOnly: false, newOnly: false, rhyme: "", actor: "", selected: null, drawer: null, slice: null });
+    Object.assign(state, { query: "", lens: "", week: "", analysisLens: "", landmarksOnly: false, newOnly: false, actor: "", selected: null, drawer: null, slice: null });
     state.hiddenLanes.clear();
     els.search.value = "";
     els.lensSelect.value = "";
@@ -1526,15 +1497,6 @@ function bindEvents() {
     }
   });
   els.coverageBtn.addEventListener("click", () => openDrawer("coverage", "coverage"));
-  els.rhymeSelect.addEventListener("change", () => {
-    state.rhyme = els.rhymeSelect.value;
-    state.actor = "";
-    if (state.rhyme) {
-      openDrawer("rhyme", state.rhyme);
-      const events = RHYMES.find((r) => r.id === state.rhyme).ids.map((id) => byId.get(id)).filter(Boolean);
-      flyTo(events[0].t - 2, events.at(-1).t + 2);
-    } else closeDrawer();
-  });
 
   els.viewport.addEventListener("wheel", (e) => {
     if (e.ctrlKey || e.metaKey) {
@@ -1699,13 +1661,6 @@ function bindEvents() {
       state.selected = null;
       return openDrawer("concept", state.lens);
     }
-    const rhyme = e.target.closest("[data-rhyme]");
-    if (rhyme) {
-      if (state.mode !== "analyze") setMode("analyze");
-      state.rhyme = rhyme.dataset.rhyme;
-      state.selected = null;
-      return openDrawer("rhyme", state.rhyme);
-    }
     const era = e.target.closest("[data-era]");
     if (era) return openDrawer("era", era.dataset.era);
     const zoom = e.target.closest("[data-zoom]");
@@ -1760,8 +1715,7 @@ function bindEvents() {
     if (e.key === "Escape") {
       if (!els.filtersPop.hidden || !els.menuPop.hidden) return closePopovers();
       if (state.drawer || state.selected) return closeDrawer();
-      if (state.rhyme || state.actor || state.lens) {
-        state.rhyme = "";
+      if (state.actor || state.lens) {
         state.actor = "";
         state.lens = "";
         els.lensSelect.value = "";
@@ -1789,7 +1743,7 @@ function bindEvents() {
   });
 
   window.addEventListener("hashchange", () => {
-    Object.assign(state, { selected: null, drawer: null, slice: null, rhyme: "", actor: "", tour: null });
+    Object.assign(state, { selected: null, drawer: null, slice: null, actor: "", tour: null });
     const after = readHash();
     for (const tab of els.modeTabs.querySelectorAll("[data-mode]")) tab.setAttribute("aria-pressed", String(tab.dataset.mode === state.mode));
     renderStripToggles();
@@ -1838,7 +1792,6 @@ function toggleActor(id) {
     return;
   }
   state.actor = id;
-  state.rhyme = "";
   openDrawer("actor", id);
 }
 
@@ -1849,7 +1802,6 @@ function init() {
   buildActors();
   els.mastCount.textContent = `${EVENTS.length} events · ${Math.floor(EVENTS[0].t)}–${Math.floor(EVENTS.at(-1).t)}`;
   els.syncTime.textContent = new Date(timelinePayload.generatedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-  els.rhymeSelect.innerHTML = `<option value="">Follow a rhyme…</option>${RHYMES.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join("")}`;
   let theme = "auto";
   try { theme = localStorage.getItem("timeline-theme") || "auto"; } catch { /* storage unavailable */ }
   setTheme(theme);

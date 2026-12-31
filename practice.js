@@ -1270,7 +1270,7 @@ function viewRhyme(id) {
     app.querySelector(".rhyme-result").innerHTML = `<p class="verdict ${hits === members.length && !falsePos ? "ok" : "no"}">${hits} of ${members.length} found${falsePos ? `, ${falsePos} wrong pick${falsePos > 1 ? "s" : ""}` : ""}.</p>
       <ol class="mini-list">${[...members].sort((a, b) => a.t - b.t).map((e) => `<li><span class="date">${esc(displayDate(e))}</span> ${esc(e.title)}</li>`).join("")}</ol>
       <p class="muted">${esc(rhyme.thesis)}</p>
-      <div class="row"><a class="btn primary" href="#rhyme/${pick(RHYMES.filter((r) => r !== rhyme)).id}">Next pattern</a><a class="link small" href="index.html#rhyme=${rhyme.id}" target="_blank" rel="noopener">See it on the timeline ↗</a></div>`;
+      <div class="row"><a class="btn primary" href="#rhyme/${pick(RHYMES.filter((r) => r !== rhyme)).id}">Next pattern</a></div>`;
   });
 }
 
