@@ -15,6 +15,8 @@ const RUG_H = 14;
 const ROW_H = 39;
 const CARD_H = 34;
 const GAP = 10;
+const OVERVIEW_CARDS = { rowH: 29, cardH: 25, gap: 5 };
+const DETAIL_CARDS = { rowH: ROW_H, cardH: CARD_H, gap: GAP };
 const PAD_R_WIDE = 90;
 const MAX_ZOOM = 40;
 const LOG_MAX = 28;
@@ -344,13 +346,14 @@ function focusOf(event, highlight, lineage) {
 
 // ---------- layout ----------
 
-function laneHeightFor(rows) {
-  return RUG_H + 6 + rows * ROW_H - (ROW_H - CARD_H);
+function laneHeightFor(rows, { rowH, cardH }) {
+  return RUG_H + 6 + (rows - 1) * rowH + cardH;
 }
 
 // Vertical budget: lanes keep two card rows first, strips shrink to fit, and strips fold away
 // only when the drawer leaves too little room; the canvas scrolls vertically as a last resort.
-function computeMetrics() {
+function computeMetrics(compact) {
+  const cardMetrics = compact ? OVERVIEW_CARDS : DETAIL_CARDS;
   const vh = els.viewport.clientHeight;
   const lanes = LANES.filter((lane) => !state.hiddenLanes.has(lane.id));
   const top = ERA_H + AXIS_H;
@@ -358,22 +361,23 @@ function computeMetrics() {
   const fixed = (id) => id === "actors";
   let strips = STRIP_ORDER.filter((id) => state.strips.has(id));
   const pref = (list) => list.reduce((sum, id) => sum + STRIPS[id].h, 0);
-  const minTwoRows = lanes.length * laneHeightFor(2);
+  const minTwoRows = lanes.length * laneHeightFor(2, cardMetrics);
   let k = 1;
   const analyze = state.mode === "analyze";
   if (!analyze && avail - pref(strips) < minTwoRows) {
     const flexible = pref(strips.filter((id) => !fixed(id)));
     k = Math.max(0.7, (avail - minTwoRows - pref(strips.filter(fixed))) / Math.max(1, flexible));
     const shrunk = strips.reduce((sum, id) => sum + (fixed(id) ? STRIPS[id].h : STRIPS[id].h * k), 0);
-    const mustFold = avail - shrunk < lanes.length * laneHeightFor(1) + 20 || (state.drawer && avail - shrunk < minTwoRows);
+    const mustFold = avail - shrunk < lanes.length * laneHeightFor(1, cardMetrics) + 20 || (state.drawer && avail - shrunk < minTwoRows);
     if (mustFold) strips = [];
   }
   const stripH = (id) => Math.round(fixed(id) ? STRIPS[id].h : STRIPS[id].h * k);
   const stripsH = strips.reduce((sum, id) => sum + stripH(id), 0);
-  const laneH = Math.max(laneHeightFor(analyze ? 2 : 1), Math.floor((avail - stripsH) / Math.max(1, lanes.length)));
+  const laneH = Math.max(laneHeightFor(compact ? 5 : analyze ? 2 : 1, cardMetrics), Math.floor((avail - stripsH) / Math.max(1, lanes.length)));
   let y = top;
   const laneBoxes = lanes.map((lane) => {
-    const box = { lane, top: y, h: laneH, rows: Math.max(1, Math.floor((laneH - RUG_H - 6 + (ROW_H - CARD_H)) / ROW_H)) };
+    const rows = 1 + Math.floor((laneH - laneHeightFor(1, cardMetrics)) / cardMetrics.rowH);
+    const box = { lane, top: y, h: laneH, rows };
     y += laneH;
     return box;
   });
@@ -398,7 +402,8 @@ function cardSize(event, rows) {
   return { w: singleWidth(event), span: 1 };
 }
 
-function layoutLane(box, events, priority) {
+function layoutLane(box, events, priority, compact) {
+  const { rowH, cardH, gap } = compact ? OVERVIEW_CARDS : DETAIL_CARDS;
   const occupancy = Array.from({ length: box.rows }, () => []);
   const placed = [];
   const overflow = [];
@@ -406,12 +411,14 @@ function layoutLane(box, events, priority) {
   const order = [...events].sort((a, b) => priority(b) - priority(a) || a.t - b.t);
   for (const event of order) {
     const left = x(event.t);
-    let { w, span } = cardSize(event, box.rows);
+    let { w, span } = compact
+      ? { w: Math.max(82, Math.min(170, Math.round(textW(event.title, FONTS.minor) + 16))), span: 1 }
+      : cardSize(event, box.rows);
     let row = -1;
     const fits = (s) => {
       for (let r = box.rows - 1; r >= s - 1; r -= 1) {
         let ok = true;
-        for (let k = 0; k < s; k += 1) if (!free(r - k, left - 2, left + w + GAP)) ok = false;
+        for (let k = 0; k < s; k += 1) if (!free(r - k, left - 2, left + w + gap)) ok = false;
         if (ok) return r;
       }
       return -1;
@@ -426,9 +433,9 @@ function layoutLane(box, events, priority) {
       overflow.push(event);
       continue;
     }
-    for (let k = 0; k < span; k += 1) occupancy[row - k].push([left - 2, left + w + GAP]);
-    const top = box.top + 5 + (row - span + 1) * ROW_H;
-    const h = span === 2 ? ROW_H + CARD_H : CARD_H;
+    for (let k = 0; k < span; k += 1) occupancy[row - k].push([left - 2, left + w + gap]);
+    const top = box.top + 5 + (row - span + 1) * rowH;
+    const h = span === 2 ? rowH + cardH : cardH;
     placed.push({ event, left, top, w, h, span, drop: box.top + box.h - RUG_H - (top + h) });
   }
   const clusters = [];
@@ -444,7 +451,8 @@ function layoutLane(box, events, priority) {
 }
 
 function computeLayout(events) {
-  const metrics = computeMetrics();
+  const compact = state.mode === "explore" && state.W <= fitW() * 2;
+  const metrics = computeMetrics(compact);
   const highlight = highlightIds();
   const lineage = new Set(state.selected ? connected(state.selected).map((e) => e.id) : []);
   const priority = (event) => (event.id === state.selected ? 1e7 : 0)
@@ -454,11 +462,11 @@ function computeLayout(events) {
   const cards = new Map();
   const lanes = metrics.laneBoxes.map((box) => {
     const laneEvents = events.filter((event) => event.lane.id === box.lane.id);
-    const { placed, clusters } = layoutLane(box, laneEvents, priority);
+    const { placed, clusters } = layoutLane(box, laneEvents, priority, compact);
     for (const item of placed) cards.set(item.event.id, item);
     return { ...box, events: laneEvents, placed, clusters };
   });
-  layout = { ...metrics, lanes, cards, highlight, lineage };
+  layout = { ...metrics, lanes, cards, highlight, lineage, compact };
 }
 
 // ---------- rendering: canvas ----------
@@ -538,7 +546,7 @@ function renderLanes() {
         parts.push(`<button class="pin lane-${lane.lane.id} ${focusOf(event, layout.highlight, layout.lineage)}" type="button" data-id="${esc(event.id)}" aria-label="${esc(`${displayDate(event)}: ${event.title}`)}" style="left:${cx}px;top:${rugTop + 1.5}px"></button>`);
       } else {
         const hl = layout.highlight && cluster.events.some((e) => layout.highlight.has(e.id));
-        parts.push(`<button class="cluster lane-${lane.lane.id} ${hl ? "is-hl" : ""}" type="button" data-zoom="${cluster.events[0].t},${cluster.events.at(-1).t}" title="${esc(cluster.events.map((e) => `${shortDate(e)} · ${e.title}`).join("\n"))}" style="left:${cx}px;top:${rugTop + 0.5}px">+${cluster.events.length}</button>`);
+        parts.push(`<button class="cluster lane-${lane.lane.id} ${hl ? "is-hl" : ""}" type="button" data-zoom="${cluster.events[0].t},${cluster.events.at(-1).t}" aria-label="Zoom to ${cluster.events.length} more events" title="${esc(cluster.events.map((e) => `${shortDate(e)} · ${e.title}`).join("\n"))}" style="left:${cx}px;top:${rugTop + 0.5}px">+${cluster.events.length}</button>`);
       }
     }
   }
@@ -552,7 +560,7 @@ function renderCards() {
     const focus = focusOf(event, layout.highlight, layout.lineage);
     const rank = rhyme ? rhyme.ids.indexOf(event.id) + 1 : 0;
     const dek = span === 2 ? `<span class="card-dek">${esc(excerpt(event.story, 120))}</span>` : "";
-    return `<button class="card tier-${event.tier} lane-${event.lane.id} ${span === 2 ? "is-tall" : ""} ${focus} ${event.gap ? "is-gap" : ""} ${tourIds.includes(event.id) ? "is-tour" : ""}" type="button" data-id="${esc(event.id)}"
+    return `<button class="card ${layout.compact ? "is-compact" : ""} tier-${event.tier} lane-${event.lane.id} ${span === 2 ? "is-tall" : ""} ${focus} ${event.gap ? "is-gap" : ""} ${tourIds.includes(event.id) ? "is-tour" : ""}" type="button" data-id="${esc(event.id)}"
       aria-label="${esc(`${displayDate(event)}: ${event.title}. ${event.lane.name}`)}" aria-pressed="${event.id === state.selected}"
       style="left:${left}px;top:${top}px;width:${w}px;height:${h}px;--drop:${drop}px">
       <span class="card-date">${esc(shortDate(event))}${event.draft ? "" : ""}${event.isNew ? ` <em class="card-new">new</em>` : ""}</span>

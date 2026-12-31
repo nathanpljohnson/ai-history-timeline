@@ -129,8 +129,7 @@ kbd {
   padding: 3px;
 }
 
-.mode-tabs button,
-.mode-tabs .mode-link {
+.mode-tabs button {
   align-content: center;
   background: transparent;
   border: 0;
@@ -142,15 +141,7 @@ kbd {
   padding: .45rem .85rem;
 }
 
-.mode-tabs .mode-link {
-  border-left: 1px solid var(--line);
-  border-radius: 0 7px 7px 0;
-  color: var(--focus);
-  margin-left: 3px;
-  text-decoration: none;
-}
-
-.mode-tabs button:hover, .mode-tabs .mode-link:hover { background: var(--paper-2); }
+.mode-tabs button:hover { background: var(--paper-2); }
 
 .mode-tabs button[aria-pressed="true"] {
   background: var(--panel);
@@ -532,7 +523,7 @@ kbd {
   background: linear-gradient(transparent, color-mix(in srgb, var(--paper) 92%, transparent));
   bottom: 0;
   color: var(--muted);
-  content: "↓ More context below";
+  content: "↓ Scroll for more";
   font-family: var(--sans);
   font-size: .7rem;
   font-weight: 700;
@@ -753,6 +744,19 @@ kbd {
 }
 
 .tier-landmark .card-title { font-size: .95rem; font-weight: 600; }
+.card.is-compact {
+  border-radius: 5px;
+  gap: 0;
+  padding: 0 .35rem;
+}
+.card.is-compact .card-date {
+  font-size: .55rem;
+  line-height: 1.1;
+}
+.card.is-compact .card-title {
+  font-size: .72rem;
+  line-height: 1.15;
+}
 .card.is-tall { justify-content: flex-start; padding-top: .45rem; }
 .card.is-tall .card-title { -webkit-box-orient: vertical; -webkit-line-clamp: 2; display: -webkit-box; font-size: 1.04rem; white-space: normal; }
 .card-dek {
@@ -1254,7 +1258,7 @@ body.list-mode .viewport, body.list-mode .gutter { visibility: hidden; }
   .masthead { gap: .5rem; padding: .5rem .75rem; }
   .mast-title h1 { font-size: 1.34rem; }
   .mast-count { display: none; }
-  .mode-tabs button, .mode-tabs .mode-link { padding: .45rem .6rem; font-size: .8rem; }
+  .mode-tabs button { padding: .45rem .6rem; font-size: .8rem; }
   .stage { margin: 0; }
   .stage-main { border: 0; border-radius: 0; }
   .search { flex: 1; width: auto; }
@@ -1298,8 +1302,6 @@ body.list-mode .viewport, body.list-mode .gutter { visibility: hidden; }
 }
 
 @media (max-width: 680px) {
-  .masthead { grid-template-columns: minmax(0, 1fr); }
-  .mode-tabs { flex-wrap: wrap; grid-column: 1; grid-row: auto; justify-self: start; }
   .mast-tools { grid-column: 1; }
   .tb-zoom { flex-wrap: wrap; margin-left: 0; }
   .tb-where { flex-basis: 100%; }
@@ -1313,7 +1315,7 @@ body.list-mode .viewport, body.list-mode .gutter { visibility: hidden; }
 }
 
 @media (pointer: coarse) {
-  .tool-btn, .tb-btn, .search input, .mode-tabs button, .mode-tabs .mode-link { min-height: 40px; }
+  .tool-btn, .tb-btn, .search input, .mode-tabs button { min-height: 40px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
