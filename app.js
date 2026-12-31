@@ -1,11 +1,24 @@
 import contextData from "./data/context-data.js?v=atlas-21";
-import { LANES, ERAS, ERA_SOURCES, WORLD, HARDWARE, REGIONS, MISSING_TOPICS, TOURS } from "./data/curated.js?v=atlas-21";
+import { LANES, ERAS as CURATED_ERAS, ERA_SOURCES, HARDWARE, REGIONS, MISSING_TOPICS, TOURS } from "./data/curated.js?v=atlas-21";
 
 // The vault export changes daily; an hourly query string keeps returning visitors off stale copies.
 const timelineStatus = document.getElementById("timelineStatus");
 const { default: timelinePayload } = await import(`./data/events-data.js?h=${Math.floor(Date.now() / 36e5)}`).catch((error) => {
   timelineStatus.textContent = "The timeline couldn’t load. Reload the page to try again.";
   throw error;
+});
+
+// Keep the years and events in the preceding technology era instead of adding winter bands.
+const ERAS = CURATED_ERAS.filter((era) => !era.id.startsWith("winter")).map((era) => {
+  const following = CURATED_ERAS.find((candidate) => candidate.start === era.end);
+  if (!following?.id.startsWith("winter")) return era;
+  return {
+    ...era,
+    end: following.end,
+    name: era.id === "symbolic" ? "Symbolic AI" : "Expert systems",
+    synopsis: `${era.synopsis} ${following.synopsis}`,
+    boundary: ""
+  };
 });
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -23,15 +36,14 @@ const LOG_MAX = 28;
 const STRIPS = {
   compute: { label: "Training compute", h: 84 },
   countries: { label: "Notable models by country", h: 56 },
-  world: { label: "World", h: 48 },
   hardware: { label: "Hardware", h: 48 },
   coverage: { label: "Vault coverage", h: 56 }
 };
-const STRIP_ORDER = ["compute", "countries", "world", "hardware", "coverage"];
+const STRIP_ORDER = ["compute", "countries", "hardware", "coverage"];
 const MODE_STRIPS = {
-  explore: ["compute", "world"],
-  read: ["compute", "world"],
-  analyze: ["compute", "countries", "world", "hardware", "coverage"]
+  explore: ["compute"],
+  read: ["compute"],
+  analyze: ["compute", "countries", "hardware", "coverage"]
 };
 const REGION_COLORS = { US: "var(--r-us)", China: "var(--r-cn)", UK: "var(--r-uk)", Europe: "var(--r-eu)", Other: "var(--r-other)" };
 const GLOSSARY = {
@@ -471,12 +483,11 @@ function renderEras() {
   scale.forEach((seg, i) => {
     const x0 = x(seg.start);
     const x1 = x(seg.end);
-    const winter = seg.era.id.startsWith("winter");
-    parts.push(`<div class="era-bg ${winter ? "is-winter" : i % 2 ? "is-alt" : ""}" style="left:${x0}px;width:${x1 - x0}px;height:${h}px"></div>`);
+    parts.push(`<div class="era-bg ${i % 2 ? "is-alt" : ""}" style="left:${x0}px;width:${x1 - x0}px;height:${h}px"></div>`);
     if (i > 0) parts.push(`<div class="era-edge" style="left:${x0}px;height:${h}px"></div>`);
     const room = x1 - x0 - 12;
     const name = textW(seg.era.name, FONTS.era) <= room ? seg.era.name : textW(seg.era.short, FONTS.era) <= room ? seg.era.short : "";
-    labels.push(`<button class="era-label ${winter ? "is-winter" : ""}" type="button" data-era="${seg.era.id}" data-x0="${x0}" data-x1="${x1}" title="${esc(`${seg.era.name}, ${seg.era.start}–${seg.era.end === 2030 ? "present" : seg.era.end}`)}" style="left:${x0 + 6}px;max-width:${Math.max(14, room)}px">
+    labels.push(`<button class="era-label" type="button" data-era="${seg.era.id}" data-x0="${x0}" data-x1="${x1}" title="${esc(`${seg.era.name}, ${seg.era.start}–${seg.era.end === 2030 ? "present" : seg.era.end}`)}" style="left:${x0 + 6}px;max-width:${Math.max(14, room)}px">
       <b>${esc(name)}</b>${room > 62 ? `<span>${seg.era.start}–${seg.era.end === 2030 ? "now" : seg.era.end}</span>` : ""}</button>`);
   });
   els.eraLayer.innerHTML = parts.join("");
@@ -683,7 +694,6 @@ function renderStrips() {
   els.stripLayer.innerHTML = layout.stripBoxes.map((box) => {
     if (box.id === "compute") return renderComputeStrip(box);
     if (box.id === "countries") return renderCountriesStrip(box);
-    if (box.id === "world") return markerStrip(box, WORLD, "world");
     if (box.id === "hardware") return markerStrip(box, HARDWARE, "hardware");
     return renderCoverageStrip(box);
   }).join("");
@@ -724,8 +734,8 @@ function renderGutter() {
       extra = `<small class="g-legend">${Object.entries(REGION_COLORS).map(([r, c]) => `<span><i style="background:${c}"></i>${r}</span>`).join("")}</small>`;
     } else if (box.id === "coverage") {
       extra = `<small>bars: vault events/yr · line: Epoch models/yr · red: missing notes</small>`;
-    } else if (box.id === "world" || box.id === "hardware") {
-      extra = `<small>${box.id === "world" ? "Political & economic context" : "Chips & platforms"}</small>`;
+    } else if (box.id === "hardware") {
+      extra = "<small>Chips &amp; platforms</small>";
     }
     if (box.h < 46 && box.id !== "countries") extra = extra.replace(/<small>.*?<\/small>/g, "");
     parts.push(`<div class="g-strip g-${box.id}" style="top:${box.top}px;height:${box.h}px"><b>${esc(STRIPS[box.id].label)}</b>${extra}</div>`);
@@ -736,7 +746,7 @@ function renderGutter() {
 }
 
 function renderOverview(events) {
-  els.overviewEras.innerHTML = scale.map((seg) => `<button type="button" class="ov-era ${seg.era.id.startsWith("winter") ? "is-winter" : ""}" data-era-jump="${seg.era.id}" style="left:${seg.f0 * 100}%;width:${seg.w * 100}%" title="${esc(seg.era.name)}"><span>${esc(seg.era.name)}</span></button>`).join("");
+  els.overviewEras.innerHTML = scale.map((seg) => `<button type="button" class="ov-era" data-era-jump="${seg.era.id}" style="left:${seg.f0 * 100}%;width:${seg.w * 100}%" title="${esc(seg.era.name)}"><span>${esc(seg.era.name)}</span></button>`).join("");
   els.overviewRug.innerHTML = events.map((e) => `<i class="lane-bg-${e.lane.id}" style="left:${(frac(e.t) * 100).toFixed(2)}%"></i>`).join("");
   updateOverviewWindow();
 }
@@ -849,7 +859,6 @@ function eventChip(event, extra = "") {
 
 function contextAt(t, span = 2) {
   const frontier = frontierAt(t + 0.5);
-  const world = WORLD.filter((w) => Math.abs(w.year - t) <= span);
   const hardware = HARDWARE.filter((h) => Math.abs(h.year - t) <= span + 1);
   const yearModels = contextData.modelsByYear[Math.floor(t)];
   return `
@@ -857,7 +866,6 @@ function contextAt(t, span = 2) {
       <dt>Era</dt><dd><button type="button" class="link" data-era="${eraAt(t).id}">${esc(eraAt(t).name)}</button></dd>
       ${frontier ? `<dt>Largest training run to date</dt><dd>${esc(frontier.name)} <span class="muted">(${esc(frontier.org || "unknown")}, ${Math.floor(frontier.t)}) · ${fmtFlop(frontier.log)}</span></dd>` : ""}
       ${yearModels ? `<dt>Notable models that year</dt><dd>${yearModels.total} <span class="muted">(US ${yearModels.US} · China ${yearModels.China} · UK ${yearModels.UK} · Europe ${yearModels.Europe})</span></dd>` : ""}
-      ${world.length ? `<dt>In the world</dt><dd>${world.map((w) => `<span class="ctx-item" title="${esc(w.note)}">${esc(w.label)} <span class="muted">${Math.floor(w.year)}</span></span>`).join("")}</dd>` : ""}
       ${hardware.length ? `<dt>Hardware</dt><dd>${hardware.map((w) => `<span class="ctx-item" title="${esc(w.note)}">${esc(w.label)} <span class="muted">${Math.floor(w.year)}</span></span>`).join("")}</dd>` : ""}
     </dl>`;
 }
@@ -917,22 +925,21 @@ function drawerEra(era) {
   const landmarks = [...events].sort((a, b) => b.centrality - a.centrality).slice(0, 8).sort((a, b) => a.t - b.t);
   const f0 = frontierAt(era.start + 0.01);
   const f1 = frontierAt(Math.min(era.end, 2026.9));
-  const world = WORLD.filter((w) => w.year >= era.start && w.year < era.end);
   const hw = HARDWARE.filter((w) => w.year >= era.start && w.year < era.end);
   const byLane = LANES.map((lane) => [lane, events.filter((e) => e.lane.id === lane.id).length]);
   const max = Math.max(1, ...byLane.map(([, n]) => n));
   return `
     <header class="dw-head">
-      <div class="dw-kicker">Era · ${era.start}–${era.end === 2030 ? "present" : era.end}${era.id.startsWith("winter") ? " · contraction" : ""}</div>
+      <div class="dw-kicker">Era · ${era.start}–${era.end === 2030 ? "present" : era.end}</div>
       <h2>${esc(era.name)}</h2>
       <div class="dw-actions"><button type="button" data-zoom="${era.start},${era.end}">Zoom to era</button></div>
     </header>
     <div class="dw-grid two">
-      <section class="dw-block story"><h3>Synopsis</h3><p>${esc(era.synopsis)}</p><h3>Where the boundary is contested</h3><p>${esc(era.boundary)}</p><p class="muted small">${esc(ERA_SOURCES)} Synopses are Claude drafts.</p></section>
+      <section class="dw-block story"><h3>Synopsis</h3><p>${esc(era.synopsis)}</p>${era.boundary ? `<h3>Where the boundary is contested</h3><p>${esc(era.boundary)}</p>` : ""}<p class="muted small">${esc(ERA_SOURCES)} Synopses are Claude drafts.</p></section>
       <section class="dw-block"><h3>${events.length} events in the vault</h3>
         <div class="lane-bars">${byLane.map(([lane, n]) => `<div><span>${esc(lane.short)}</span><i class="lane-bg-${lane.id}" style="width:${(n / max) * 100}%"></i><b>${n}</b></div>`).join("")}</div>
         ${f0 && f1 && f1 !== f0 ? `<h4>Compute across the era</h4><p>${esc(f0.name)} (${fmtFlop(f0.log)}) → ${esc(f1.name)} (${fmtFlop(f1.log)}): ${pow10(Math.round(f1.log - f0.log))}× more.</p>` : ""}
-        ${world.length || hw.length ? `<h4>Context</h4><p>${[...world, ...hw].sort((a, b) => a.year - b.year).map((w) => `<span class="ctx-item" title="${esc(w.note)}">${esc(w.label)} <span class="muted">${Math.floor(w.year)}</span></span>`).join("")}</p>` : ""}
+        ${hw.length ? `<h4>Hardware</h4><p>${hw.map((w) => `<span class="ctx-item" title="${esc(w.note)}">${esc(w.label)} <span class="muted">${Math.floor(w.year)}</span></span>`).join("")}</p>` : ""}
       </section>
     </div>
     <section class="dw-block"><h3>Landmarks</h3><div class="chip-grid">${landmarks.map((e) => eventChip(e)).join("") || `<p class="muted">No events yet.</p>`}</div></section>`;
@@ -1027,7 +1034,7 @@ function drawerReference(kind) {
   return `<header class="dw-head"><div class="dw-kicker">How to read this timeline</div><h2>Reading the page</h2></header>
     <div class="dw-grid three">
       <section class="dw-block"><h3>Lanes</h3>${LANES.map((l) => `<p><span class="lane-dot lane-${l.id}"></span><b>${esc(l.name)}</b>: ${esc(l.blurb)}</p>`).join("")}<p class="muted small">Colour always means lane. Card size means importance (how many notes link to it).</p></section>
-      <section class="dw-block"><h3>Time</h3><p>Eras get width by how much happens in them, so the 2020s are readable. Switch to <b>Even years</b> to see real proportions. Winters are tinted blue-grey. Faded era edges mark contested boundaries.</p><p>Small ticks under each lane mark every event. <b>+N</b> chips gather events with no room for a card: click one to zoom in.</p></section>
+      <section class="dw-block"><h3>Time</h3><p>Eras get width by how much happens in them, so the 2020s are readable. Switch to <b>Even years</b> to see real proportions.</p><p>Small ticks under each lane mark every event. <b>+N</b> chips gather events with no room for a card: click one to zoom in.</p></section>
       <section class="dw-block"><h3>Moves</h3><p><b>Click an event</b> to trace its earlier and later links. <b>Click the year axis</b> or press <kbd>S</kbd> for a cross-section. In Analyze, open the <b>coverage report</b>. In Read, take a guided tour.</p><p class="muted small">Keys: ←/→ events or tour steps · [ ] move the slice · +/− zoom · / search · Esc close.</p></section>
     </div>`;
 }
@@ -1264,7 +1271,8 @@ function readHash() {
   }
   if (params.get("slice")) return () => setSlice(Number(params.get("slice")));
   if (params.get("event") && byId.has(params.get("event"))) return () => select(params.get("event"));
-  if (params.get("era") && ERAS.some((e) => e.id === params.get("era"))) return () => openDrawer("era", params.get("era"));
+  const era = CURATED_ERAS.find((item) => item.id === params.get("era"));
+  if (era) return () => openDrawer("era", eraAt(era.start).id);
   return null;
 }
 
@@ -1473,6 +1481,7 @@ function bindEvents() {
   let drag = null;
   let suppress = false;
   els.viewport.addEventListener("pointerdown", (e) => {
+    suppress = false;
     if (e.pointerType !== "mouse" || e.button !== 0) return;
     const handle = e.target.closest("[data-slice-handle]");
     drag = { x: e.clientX, y: e.clientY, sl: els.viewport.scrollLeft, st: els.viewport.scrollTop, moved: false, id: e.pointerId, slice: Boolean(handle) };
@@ -1498,7 +1507,6 @@ function bindEvents() {
   const endDrag = () => {
     if (drag?.moved) {
       suppress = true;
-      setTimeout(() => { suppress = false; }, 0);
     }
     els.viewport.classList.remove("is-dragging");
     drag = null;
@@ -1506,8 +1514,9 @@ function bindEvents() {
   els.viewport.addEventListener("pointerup", endDrag);
   els.viewport.addEventListener("pointercancel", endDrag);
   els.viewport.addEventListener("click", (e) => {
-    if (suppress) {
-      e.stopPropagation();
+    if (suppress && e.detail > 0) {
+      suppress = false;
+      e.stopImmediatePropagation();
       e.preventDefault();
     }
   }, true);
@@ -1535,6 +1544,10 @@ function bindEvents() {
     if (era) return openDrawer("era", era.dataset.era);
     if (e.target.closest("#axisLayer") && !e.target.closest(".era-label")) {
       setSlice(Math.floor(yearAt(e.clientX - els.viewport.getBoundingClientRect().left + els.viewport.scrollLeft)));
+      return;
+    }
+    if (state.drawer && e.target.closest("#canvas") && !e.target.closest("button, a, [data-tip]")) {
+      closeDrawer();
     }
   });
 
@@ -1734,7 +1747,10 @@ function setScale(mode) {
 
 function init() {
   loadFonts();
-  EVENTS = timelinePayload.events.map(prepare).sort((a, b) => a.t - b.t);
+  EVENTS = timelinePayload.events
+    .filter((event) => event.id !== "1985-95-gap-expert-systems-ai-winter")
+    .map(prepare)
+    .sort((a, b) => a.t - b.t);
   byId = new Map(EVENTS.map((e) => [e.id, e]));
   els.mastCount.textContent = `${EVENTS.length} events · ${Math.floor(EVENTS[0].t)}–${Math.floor(EVENTS.at(-1).t)}`;
   els.syncTime.textContent = new Date(timelinePayload.generatedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });

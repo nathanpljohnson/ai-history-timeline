@@ -522,7 +522,6 @@ kbd {
 }
 .has-more-below .chart-body::after { opacity: 1; }
 .era-bg.is-alt { background: var(--alt); }
-.era-bg.is-winter { background: var(--winter); }
 
 .era-edge {
   background: var(--line);
@@ -551,7 +550,6 @@ kbd {
 .era-label b { font-size: .875rem; font-weight: 600; letter-spacing: -.005em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .era-label span { color: var(--muted); font-family: var(--sans); font-size: .64rem; font-variant-numeric: tabular-nums; }
 .era-overview { color: var(--ink-2); font-size: .9rem; font-weight: 650; }
-.era-label.is-winter b { color: color-mix(in srgb, var(--ink) 70%, #406284); }
 .era-label:hover b { text-decoration: underline; text-underline-offset: 3px; }
 
 .axis-layer {
@@ -862,7 +860,6 @@ body.is-rescaling .card, body.is-rescaling .era-bg { transition: left .45s var(-
   white-space: nowrap;
 }
 
-.ov-era.is-winter { background: var(--winter); }
 .ov-rug { bottom: 5px; height: 10px; left: 0; position: absolute; right: 0; }
 .ov-rug i { height: 10px; opacity: .7; position: absolute; width: 1.5px; }
 .ov-window {
